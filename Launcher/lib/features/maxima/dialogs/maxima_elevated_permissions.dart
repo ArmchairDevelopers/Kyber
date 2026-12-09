@@ -6,7 +6,7 @@ import 'package:kyber_launcher/shared/ui/buttons/button.dart';
 import 'package:kyber_launcher/shared/ui/dialog/kyber_dialog.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
-const _kLearnMoreUrl = 'https://kyber.gg/news/party-system-ig-88-update/';
+const _kLearnMoreUrl = 'https://kyber.gg/news/game-update-battlefront-2-dec-2026/';
 
 class MaximaElevatedPermissionsDialog extends StatelessWidget {
   const MaximaElevatedPermissionsDialog({
