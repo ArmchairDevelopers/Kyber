@@ -15,6 +15,7 @@ maxima-lib = { path = "../../ThirdParty/Maxima/maxima-lib" }
 lazy_static = "1.4.0"
 regex = { version = "1.10.2", features = [] }
 anyhow = "1.0.79"
+runas = "1"
 flutter_logger = "0.6.1"
 tar = "0.4.43"
 zip = { version = "=2.4.2", features = ["deflate"], default-features = false }

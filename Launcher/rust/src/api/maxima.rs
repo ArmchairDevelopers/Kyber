@@ -1,8 +1,9 @@
 use std::io::Sink;
+use std::path::{Path, PathBuf};
 
-use flutter_rust_bridge::for_generated::anyhow::bail;
+use flutter_rust_bridge::for_generated::anyhow::{anyhow, bail, ensure};
 use lazy_static::lazy_static;
-use log::{debug, error, info, set_max_level, warn, LevelFilter};
+use log::{debug, error, info, set_max_level, trace, warn, LevelFilter};
 use maxima::core::auth::context::AuthContext;
 use maxima::core::auth::login::{begin_oauth_login_flow, manual_login};
 use maxima::core::auth::{nucleus_auth_exchange, nucleus_token_exchange, TokenResponse};
@@ -11,6 +12,11 @@ use maxima::core::launch::{LaunchMode, LaunchOptions};
 use maxima::core::service_layer::{ServiceGetBasicPlayerRequest, ServiceGetBasicPlayerRequestBuilder, ServiceGetUserPlayerRequestBuilder, ServiceLayerError, ServicePlayer as MaximaServicePlayer, ServicePlayersPage, ServiceSearchPlayerRequest, ServiceSearchPlayerRequestBuilder, ServiceUserGameProduct, SERVICE_REQUEST_GETBASICPLAYER, SERVICE_REQUEST_GETUSERPLAYER, SERVICE_REQUEST_SEARCHPLAYER};
 use maxima::core::{launch, LockedMaxima, Maxima, MaximaEvent};
 pub use maxima::rtm::client::BasicPresence;
+use crate::frb_generated::{RustAutoOpaque, StreamSink};
+use maxima::content::downloader::ZipDownloader;
+use maxima::content::manager::{GameDownloader, QueuedGame, QueuedGameBuilder};
+use maxima::content::ContentService;
+use maxima::core::library::OwnedOffer;
 use maxima::util::native::maxima_dir;
 use maxima::util::registry::read_game_path;
 #[cfg(windows)]
@@ -24,8 +30,13 @@ use maxima::{
 };
 use regex::Regex;
 use tokio::net::TcpListener;
+use tokio::time::Instant;
 
-use crate::frb_generated::{RustAutoOpaque, StreamSink};
+pub struct GameInfo {
+    pub installed_version: String,
+    pub latest_version: String,
+    pub is_latest: bool,
+}
 
 pub struct ServiceImage {
     pub height: Option<u16>,
@@ -72,8 +83,18 @@ pub async fn inject_kyber(pid: u32, path: String) -> anyhow::Result<()> {
     Ok(request_library_injection(pid, &path).await?)
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
 pub async fn inject_kyber(pid: u32, path: String) -> anyhow::Result<()> {
+    use maxima::core::background_service::request_library_injection;
+
+    let path = format!("Z:{}", path.replace('/', "\\"));
+    let result = request_library_injection(pid, &path).await;
+
+    Ok(result?)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+pub async fn inject_kyber(_pid: u32, _path: String) -> anyhow::Result<()> {
     Ok(())
 }
 
@@ -187,6 +208,106 @@ pub async fn start_rtm_connection() -> anyhow::Result<()> {
 //     drop(maxima);
 //     Ok(())
 // }
+
+const SWBF2_SLUG: &str = "star-wars-battlefront-2";
+const SWBF2_BUILD_ID: &str = "/shift/star_wars_battlefront/wshotfix/patch__ww_retail_denuvo/wshotfixpcpatch__ww_retail_denuvoproduction_4__win32_patch_retail_5404507718212_42952df2ca746424dae08508a9363ee16.zip";
+
+pub async fn download_game_build() -> anyhow::Result<()> {
+    let offer = get_offer(SWBF2_SLUG).await?;
+    ensure_legacy_exe(&offer).await?;
+    Ok(())
+}
+
+pub async fn get_game_info() -> anyhow::Result<GameInfo> {
+    let offer = get_offer(SWBF2_SLUG).await?;
+    if !offer.is_installed().await {
+        bail!("Game not installed");
+    }
+    let installed_version = offer.installed_version().await?;;
+
+    let content_service = ContentService::new(maxima().lock().await.auth_storage().clone());
+    let builds = content_service.available_builds(offer.offer_id()).await?;
+    let latest_version = builds
+        .live_build()
+        .and_then(|b| b.game_version().clone())
+        .ok_or_else(|| anyhow!("No live build found"))?;
+
+    Ok(GameInfo {
+        is_latest: installed_version == latest_version,
+        installed_version,
+        latest_version,
+    })
+}
+
+async fn ensure_legacy_exe(offer: &OwnedOffer) -> anyhow::Result<PathBuf> {
+    let exe_path = offer.execute_path(false).await?;
+    let exe_name = exe_path
+        .file_name()
+        .ok_or_else(|| anyhow!("Game executable has no file name"))?
+        .to_string_lossy()
+        .into_owned();
+    let legacy_path = exe_path.with_file_name(format!("kyber_{exe_name}"));
+
+    if legacy_path.exists() {
+        return Ok(legacy_path);
+    }
+
+    let content_service = ContentService::new(maxima().lock().await.auth_storage().clone());
+    let offer_id = offer.offer_id();
+    let download_url = content_service.download_url(offer_id, Some(SWBF2_BUILD_ID)).await?.url().to_owned();
+    trace!("Downloading build from: {download_url}");
+
+    let staging_dir = std::env::temp_dir().join("bf2_legacy_exe");
+    let downloader = ZipDownloader::new(offer_id, &download_url, staging_dir.clone()).await?;
+    let entry = downloader
+        .manifest()
+        .entries()
+        .iter()
+        .find(|e| e.name().as_str() == exe_name)
+        .ok_or_else(|| anyhow!("{exe_name} not found in build"))?;
+
+    let downloaded = staging_dir.join(entry.name());
+    downloader.download_single_file(entry, None).await?;
+
+    if file_crc32(&downloaded).await? != *entry.crc32() {
+        let _ = tokio::fs::remove_file(&downloaded).await;
+        bail!("Downloaded {exe_name} is corrupt (CRC mismatch)");
+    }
+
+    copy_maybe_elevated(&downloaded, &legacy_path).await?;
+    let _ = tokio::fs::remove_dir_all(&staging_dir).await;
+    info!("Installed older executable at {}", legacy_path.display());
+
+    Ok(legacy_path)
+}
+
+async fn file_crc32(path: &Path) -> anyhow::Result<u32> {
+    let path = path.to_owned();
+    Ok(tokio::task::spawn_blocking(move || maxima::util::hash::hash_file_crc32(path)).await??)
+}
+
+async fn copy_maybe_elevated(src: &Path, dst: &Path) -> anyhow::Result<()> {
+    match tokio::fs::copy(src, dst).await {
+        Ok(_) => return Ok(()),
+        Err(e) if cfg!(windows) && e.kind() == std::io::ErrorKind::PermissionDenied => {}
+        Err(e) => bail!("Failed to copy {} to {}: {e}", src.display(), dst.display()),
+    }
+
+    info!("Copy needs admin rights, requesting elevation");
+    let (src, dst) = (src.to_owned(), dst.to_owned());
+    let status = tokio::task::spawn_blocking(move || {
+        runas::Command::new("cmd")
+            .args(&["/C", "copy", "/Y"])
+            .arg(&src)
+            .arg(&dst)
+            .show(false)
+            .status()
+    })
+    .await??;
+    ensure!(status.success(), "Elevated copy failed");
+
+    Ok(())
+}
 
 pub async fn get_rtm_presences(presence_sink: StreamSink<RtmPresence>) -> anyhow::Result<()> {
     tokio::spawn(async move {
@@ -324,36 +445,38 @@ pub async fn check_game_installation() -> anyhow::Result<()> {
     Ok(())
 }
 
+async fn get_offer(slug: &str) -> anyhow::Result<OwnedOffer> {
+    let mut maxima = maxima().lock().await;
+    let game = maxima
+        .mut_library()
+        .game_by_base_slug(slug)
+        .await
+        .map_err(|e| anyhow!(e))?
+        .ok_or_else(|| anyhow!("Game not found"))?;
+
+    if !game.is_installed().await {
+        bail!("Game not installed");
+    }
+
+    Ok(game.to_owned())
+}
+
 pub async fn start_game(
     game_slug: String,
     game_path_override: Option<String>,
     game_args: Option<Vec<String>>,
 ) -> anyhow::Result<u32> {
     let maxima_arc = maxima().clone();
+    let offer = get_offer(&game_slug).await?;
 
-    let offer_id = {
-        let mut maxima = maxima_arc.lock().await;
-        let game = maxima.mut_library().game_by_base_slug(&game_slug).await;
-        if game.is_err() {
-            bail!(game.err().unwrap())
-        }
-
-        let game = game?;
-        if game.is_none() {
-            bail!("Game not found");
-        }
-
-        let game = game.unwrap();
-        if !game.is_installed().await {
-            bail!("Game not installed");
-        }
-
-        game.offer_id().to_owned()
+    let game_path = match game_path_override {
+        Some(path) => path,
+        None => ensure_legacy_exe(&offer).await?.to_string_lossy().into_owned(),
     };
 
     // TODO: re-enable cloud-saves (@headassbtw please fix)
-    launch::start_game(maxima_arc.clone(), LaunchMode::Online(offer_id), LaunchOptions {
-        path_override: game_path_override,
+    launch::start_game(maxima_arc.clone(), LaunchMode::Online(offer.offer_id().clone()), LaunchOptions {
+        path_override: Some(game_path),
         arguments: game_args.unwrap_or_default(),
         cloud_saves: false,
     }).await?;
@@ -455,14 +578,17 @@ pub async fn get_auth_token() -> String {
     }
 }
 
-#[frb(sync)]
-pub fn get_game_dir(game_slug: String) -> String {
-    let result = read_game_path(&game_slug);
-
-    match result {
-        Ok(path) => path.to_str().unwrap().to_string(),
-        Err(_) => "".to_string(),
-    }
+pub async fn get_game_dir() -> anyhow::Result<String> {
+    let game = get_offer(SWBF2_SLUG).await?;
+    Ok(game
+        .execute_path(false)
+        .await?
+        .parent()
+        .unwrap()
+        .to_owned()
+        .to_string_lossy()
+        .into_owned()
+    )
 }
 
 pub async fn is_logged_in() -> bool {
@@ -574,7 +700,10 @@ pub async fn start_maxima(
 
 #[frb(init)]
 pub fn init_app() {
-    // Default utilities - feel free to customize
+    if std::env::var_os("RUST_LIB_BACKTRACE").is_none() {
+        std::env::set_var("RUST_LIB_BACKTRACE", "0");
+    }
+
     flutter_rust_bridge::setup_default_user_utils();
 }
 

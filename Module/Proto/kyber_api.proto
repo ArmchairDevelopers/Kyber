@@ -1128,6 +1128,8 @@ message RegisterServerRequest {
   repeated kyber_common.ServerMod explodedMods = 10;
   // Optional. Can be used to re-register a server with the same ID. Only allowed if the ID was originally created by the same user
   optional string id = 11;
+  // The game's online protocol version. Checked between the server and client to ensure both games will be properly synced when joining.
+  uint32 gameProtocolVersion = 12;
 }
 
 message UpdateServerRequest {
