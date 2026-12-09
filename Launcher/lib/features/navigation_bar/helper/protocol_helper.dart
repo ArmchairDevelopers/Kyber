@@ -258,6 +258,8 @@ class ProtocolHelper {
       return;
     }
 
+    await sl.isReady<ModService>();
+
     final context = shellNavigatorKey.currentContext;
     if (context == null) {
       Logger.root.severe('error: shellNavigator context is null');
