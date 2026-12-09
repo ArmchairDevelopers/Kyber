@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:fluent_ui/fluent_ui.dart';
 import 'package:flutter/scheduler.dart';
@@ -7,6 +8,7 @@ import 'package:kyber/kyber.dart';
 import 'package:kyber_collection/kyber_collection.dart';
 import 'package:kyber_launcher/core/core.dart';
 import 'package:kyber_launcher/features/kyber/dialogs/kyber_anti_virus_exclusion.dart';
+import 'package:kyber_launcher/features/maxima/dialogs/maxima_elevated_permissions.dart';
 import 'package:kyber_launcher/features/maxima/dialogs/maxima_expired_session_dialog.dart';
 import 'package:kyber_launcher/features/maxima/dialogs/maxima_game_locator_dialog.dart';
 import 'package:kyber_launcher/features/maxima/dialogs/maxima_game_not_found_dialog.dart';
@@ -18,6 +20,7 @@ import 'package:kyber_launcher/gen/rust/api/maxima.dart';
 import 'package:kyber_launcher/shared/ui/buttons/button.dart';
 import 'package:kyber_launcher/shared/ui/dialog/kyber_dialog.dart';
 import 'package:logging/logging.dart';
+import 'package:path/path.dart' hide context;
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 class MaximaStartGameDialog extends StatefulWidget {
@@ -41,7 +44,7 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
   StreamSubscription<String>? _gameEvents;
 
   bool updating = false;
-  bool downloadingBuild = true;
+  bool downloadingBuild = false;
   bool preloadingMods = false;
   String? lastEvent;
 
@@ -96,8 +99,37 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
         }
       }
 
-      await downloadGameBuild();
-      setState(() => downloadingBuild = false);
+      try {
+        final gameDir = await getGameDir();
+        final dir = Directory(gameDir);
+
+        if (!_legacyExeExists(dir)) {
+          final requiresElevatedPermissions = _legacyExeNeedsElevation(dir);
+          final allowed = await showKyberDialog<bool>(
+            context: context,
+            builder: (_) => MaximaElevatedPermissionsDialog(
+              requiresElevatedPermissions: requiresElevatedPermissions,
+            ),
+          );
+
+          if (!(allowed ?? false)) {
+            if (mounted) {
+              Navigator.of(context).pop();
+            }
+            return;
+          }
+        }
+
+        setState(() => downloadingBuild = true);
+        await downloadGameBuild();
+      } catch (e, st) {
+        _onStartError(e, st);
+        return;
+      } finally {
+        if (mounted) {
+          setState(() => downloadingBuild = false);
+        }
+      }
 
       final req = widget.initializeRequest ?? .new();
       if (Preferences.general.enabledPreloadMods) {
@@ -165,6 +197,32 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
     super.initState();
   }
 
+  bool _legacyExeExists(Directory gameDir) {
+    final legacyExe = File(
+      join(gameDir.path, 'kyber_starwarsbattlefrontii.exe'),
+    );
+    return legacyExe.existsSync();
+  }
+
+  bool _legacyExeNeedsElevation(Directory gameDir) {
+    final legacyExe = File(
+      join(gameDir.path, 'kyber_starwarsbattlefrontii.exe'),
+    );
+    if (legacyExe.existsSync()) {
+      return false;
+    }
+
+    final probe = File(join(gameDir.path, 'kyber_write_test_$pid.tmp'));
+    try {
+      probe
+        ..writeAsBytesSync(const [], flush: true)
+        ..deleteSync();
+      return false;
+    } on FileSystemException {
+      return true;
+    }
+  }
+
   void _onStartError(Object error, StackTrace stackTrace) {
     _gameEvents?.cancel();
     if (error is AnyhowException) {
@@ -197,9 +255,8 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
         );
       }
 
-      NotificationService.showNotification(
+      NotificationService.error(
         message: 'Failed to start game: ${error.message}',
-        severity: InfoBarSeverity.error,
       );
     } else if (error is PanicException) {
       if (mounted) {
@@ -278,7 +335,7 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
                 ),
               ] else if (downloadingBuild) ...[
                 Text(
-                  'Downloading Game Build...',
+                  'Downloading Game Executable...',
                   style: FluentTheme.of(context).typography.bodyLarge,
                 ),
               ] else

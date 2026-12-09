@@ -12,6 +12,11 @@ use maxima::core::launch::{LaunchMode, LaunchOptions};
 use maxima::core::service_layer::{ServiceGetBasicPlayerRequest, ServiceGetBasicPlayerRequestBuilder, ServiceGetUserPlayerRequestBuilder, ServiceLayerError, ServicePlayer as MaximaServicePlayer, ServicePlayersPage, ServiceSearchPlayerRequest, ServiceSearchPlayerRequestBuilder, ServiceUserGameProduct, SERVICE_REQUEST_GETBASICPLAYER, SERVICE_REQUEST_GETUSERPLAYER, SERVICE_REQUEST_SEARCHPLAYER};
 use maxima::core::{launch, LockedMaxima, Maxima, MaximaEvent};
 pub use maxima::rtm::client::BasicPresence;
+use crate::frb_generated::{RustAutoOpaque, StreamSink};
+use maxima::content::downloader::ZipDownloader;
+use maxima::content::manager::{GameDownloader, QueuedGame, QueuedGameBuilder};
+use maxima::content::ContentService;
+use maxima::core::library::OwnedOffer;
 use maxima::util::native::maxima_dir;
 use maxima::util::registry::read_game_path;
 #[cfg(windows)]
@@ -23,13 +28,9 @@ use maxima::{
     core::service_layer::{ServiceFriends, ServiceGetMyFriendsRequestBuilder, SERVICE_REQUEST_GETMYFRIENDS},
     util::{log::init_logger, registry::check_registry_validity},
 };
-use maxima::content::ContentService;
-use maxima::content::downloader::ZipDownloader;
-use maxima::core::library::OwnedOffer;
 use regex::Regex;
 use tokio::net::TcpListener;
-
-use crate::frb_generated::{RustAutoOpaque, StreamSink};
+use tokio::time::Instant;
 
 pub struct GameInfo {
     pub installed_version: String,
@@ -577,14 +578,17 @@ pub async fn get_auth_token() -> String {
     }
 }
 
-#[frb(sync)]
-pub fn get_game_dir(game_slug: String) -> String {
-    let result = read_game_path(&game_slug);
-
-    match result {
-        Ok(path) => path.to_str().unwrap().to_string(),
-        Err(_) => "".to_string(),
-    }
+pub async fn get_game_dir() -> anyhow::Result<String> {
+    let game = get_offer(SWBF2_SLUG).await?;
+    Ok(game
+        .execute_path(false)
+        .await?
+        .parent()
+        .unwrap()
+        .to_owned()
+        .to_string_lossy()
+        .into_owned()
+    )
 }
 
 pub async fn is_logged_in() -> bool {
