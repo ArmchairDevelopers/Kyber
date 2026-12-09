@@ -40,7 +40,7 @@ struct NativeLayoutManifest
     int32_t fileCount;
     int32_t bundleCount;
     int32_t chunksCount;
-    LayoutManifest::FileInfo fileInfo[1097786];
+    LayoutManifest::FileInfo fileInfo[1135958];
     NativeBundleInfo bundleInfo[4777];
     NativeChunkInfo chunkInfo[180913];
 };

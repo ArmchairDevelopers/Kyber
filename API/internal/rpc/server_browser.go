@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/ArmchairDevelopers/Kyber/API/api/v1/pbapi"
@@ -39,6 +41,7 @@ type ServerBrowserServer struct {
 	partyPub *mq.PartyEventPublisher
 	queues   *queue.Manager
 	caches   *cache.Caches
+	gameProtocolVersion uint32
 	pbapi.UnimplementedServerBrowserServer
 }
 
@@ -142,6 +145,15 @@ func NewServerBrowserServer(store *db.Store, sm *ws.ServerManager, client *mq.Cl
 		partyPub: partyPub,
 		queues:   queues,
 		caches:   caches,
+	}
+
+	if v := os.Getenv("GAME_PROTOCOL_VERSION"); v != "" {
+		parsed, err := strconv.Atoi(v)
+		if err != nil {
+			panic(fmt.Sprintf("invalid GAME_PROTOCOL_VERSION %q: %v", v, err))
+		}
+
+		srv.gameProtocolVersion = uint32(parsed)
 	}
 
 	go srv.cleanupStaleServers()
@@ -487,6 +499,10 @@ func (s *ServerBrowserServer) ValidateServer(_ context.Context, req *pbapi.Regis
 }
 
 func (s *ServerBrowserServer) RegisterServer(ctx context.Context, req *pbapi.RegisterServerRequest) (*pbapi.RegisterServerResponse, error) {
+	if s.gameProtocolVersion != 0 && req.GetGameProtocolVersion() != s.gameProtocolVersion {
+		return nil, status.Error(codes.FailedPrecondition, fmt.Sprintf("Your game version is not supported (protocol %d, expected %d). Update the game and KYBER, then try again.", req.GetGameProtocolVersion(), s.gameProtocolVersion))
+	}
+
 	meta, exist := metadata.FromIncomingContext(ctx)
 	if !exist {
 		return nil, status.Error(codes.Unauthenticated, "Missing metadata")

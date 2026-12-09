@@ -438,6 +438,8 @@ public:
         }
     }
 
+    bool HasResources() const { return !m_hashes.empty(); }
+
     bool ContainsHash(uint64_t hash)
     {
         return eastl::find(m_hashes.begin(), m_hashes.end(), hash) != m_hashes.end();
@@ -513,6 +515,11 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
     ModifiedShaderBlockDepot depot(data->name);
     depot.Collect();
 
+    if (!depot.HasResources())
+    {
+        return trampoline(inst, bulk, data, ranges);
+    }
+
     eastl::vector<uint64_t> offsets;
     eastl::vector<ShaderBlockResource*> resources;
 
@@ -539,6 +546,13 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
         case 4:
             resource = new ShaderBlockMeshVariationEntry();
             break;
+        default:
+            KYBER_LOG(Debug, "[ModLoader] ShaderBlockDepot " << data->name << " has unknown resource type " << type << ", loading it unmodified");
+            for (ShaderBlockResource* r : resources)
+            {
+                delete r;
+            }
+            return trampoline(inst, bulk, data, ranges);
         }
 
         resources.push_back(resource);
