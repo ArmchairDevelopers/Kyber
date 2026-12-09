@@ -5,15 +5,12 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:kyber/kyber.dart';
 import 'package:kyber_collection/kyber_collection.dart';
-import 'package:kyber_launcher/core/config/colors.dart';
 import 'package:kyber_launcher/core/core.dart';
-import 'package:kyber_launcher/core/routing/app_router.dart';
-import 'package:kyber_launcher/core/services/module_version_service.dart';
-import 'package:kyber_launcher/core/services/notification_service.dart';
 import 'package:kyber_launcher/features/kyber/dialogs/kyber_anti_virus_exclusion.dart';
 import 'package:kyber_launcher/features/maxima/dialogs/maxima_expired_session_dialog.dart';
 import 'package:kyber_launcher/features/maxima/dialogs/maxima_game_locator_dialog.dart';
 import 'package:kyber_launcher/features/maxima/dialogs/maxima_game_not_found_dialog.dart';
+import 'package:kyber_launcher/features/maxima/dialogs/maxima_game_update_dialog.dart';
 import 'package:kyber_launcher/features/maxima/helper/maxima_helper.dart';
 import 'package:kyber_launcher/features/mods/helper/preloaded_mods_helper.dart';
 import 'package:kyber_launcher/gen/fonts.gen.dart';
@@ -44,33 +41,38 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
   StreamSubscription<String>? _gameEvents;
 
   bool updating = false;
+  bool downloadingBuild = true;
   bool preloadingMods = false;
   String? lastEvent;
 
   @override
   void initState() {
     SchedulerBinding.instance.addPostFrameCallback((_) async {
-      final available = await ModuleVersionService().updateAvailable(
-        module: VersionModule.module,
-      );
+      final GameInfo gameInfo;
+      try {
+        gameInfo = await getGameInfo();
+      } catch (e, st) {
+        _onStartError(e, st);
+        return;
+      }
+
+      if (!gameInfo.isLatest) {
+        Navigator.of(context).pop();
+        await showKyberDialog(
+          context: navigatorKey.currentContext!,
+          builder: (_) => MaximaGameUpdateDialog(gameInfo: gameInfo),
+        );
+        return;
+      }
+
+      final versionService = ModuleVersionService();
+      final available = await versionService.updateAvailable(module: .module);
       if (available) {
+        setState(() => updating = true);
+
         try {
-          setState(() => updating = true);
-
-          await ModuleVersionService().updateVersion(
-            module: VersionModule.module,
-          );
-
-          if (!mounted) {
-            return;
-          }
-
-          setState(() => updating = false);
+          await versionService.updateVersion(module: .module);
         } catch (e, st) {
-          if (mounted) {
-            setState(() => updating = false);
-          }
-
           final message = switch (e) {
             AnyhowException() => e.message,
             PanicException() => e.message,
@@ -87,8 +89,15 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
           Navigator.of(context).pop();
 
           return;
+        } finally {
+          if (mounted) {
+            setState(() => updating = false);
+          }
         }
       }
+
+      await downloadGameBuild();
+      setState(() => downloadingBuild = false);
 
       final req = widget.initializeRequest ?? .new();
       if (Preferences.general.enabledPreloadMods) {
@@ -149,88 +158,92 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
               },
             );
           })
-          .onError((error, stackTrace) {
-            _gameEvents?.cancel();
-            if (error is AnyhowException) {
-              if (mounted) {
-                Navigator.of(context).pop();
-              }
-
-              if (error.message.contains('Game not found')) {
-                showKyberDialog(
-                  context: navigatorKey.currentContext!,
-                  builder: (_) => const MaximaGameNotFoundDialog(),
-                );
-                return;
-              } else if (error.message.contains('Game not installed')) {
-                showKyberDialog(
-                  context: navigatorKey.currentContext!,
-                  builder: (_) => const MaximaGameLocatorDialog(),
-                );
-                return;
-              } else if (error.message.contains('remote io error')) {
-                showKyberDialog(
-                  context: navigatorKey.currentContext!,
-                  builder: (_) => const KyberAntiVirusExclusion(),
-                );
-                return;
-              } else if (error.message.contains('invalid redirect')) {
-                showKyberDialog(
-                  context: navigatorKey.currentContext!,
-                  builder: (_) => const MaximaExpiredSessionDialog(),
-                );
-              }
-
-              NotificationService.showNotification(
-                message: 'Failed to start game: ${error.message}',
-                severity: InfoBarSeverity.error,
-              );
-            } else if (error is PanicException) {
-              if (mounted) {
-                Navigator.of(context).pop();
-              }
-
-              showKyberDialog(
-                context: navigatorKey.currentContext!,
-                builder: (context) {
-                  return KyberContentDialog(
-                    title: Text('Failed to start game'.toUpperCase()),
-                    content: Text(
-                      error.message,
-                      style: const TextStyle(
-                        fontFamily: FontFamily.battlefrontUI,
-                        fontSize: 17,
-                      ),
-                    ),
-                    actions: [
-                      KyberButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        text: 'Close',
-                      ),
-                    ],
-                  );
-                },
-              );
-            } else {
-              NotificationService.showNotification(
-                message: 'Failed to start game: $error',
-                severity: InfoBarSeverity.error,
-              );
-            }
-
-            if (mounted) {
-              Navigator.of(context).pop();
-            }
-
-            Sentry.captureException(error, stackTrace: stackTrace);
-            Logger.root.severe(
-              'Failed to start game: $error',
-              error,
-              stackTrace,
-            );
+          .onError<Object>((e, st) {
+            _onStartError(e, st);
           });
     });
     super.initState();
+  }
+
+  void _onStartError(Object error, StackTrace stackTrace) {
+    _gameEvents?.cancel();
+    if (error is AnyhowException) {
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+
+      if (error.message.contains('Game not found')) {
+        showKyberDialog(
+          context: navigatorKey.currentContext!,
+          builder: (_) => const MaximaGameNotFoundDialog(),
+        );
+        return;
+      } else if (error.message.contains('Game not installed')) {
+        showKyberDialog(
+          context: navigatorKey.currentContext!,
+          builder: (_) => const MaximaGameLocatorDialog(),
+        );
+        return;
+      } else if (error.message.contains('remote io error')) {
+        showKyberDialog(
+          context: navigatorKey.currentContext!,
+          builder: (_) => const KyberAntiVirusExclusion(),
+        );
+        return;
+      } else if (error.message.contains('invalid redirect')) {
+        showKyberDialog(
+          context: navigatorKey.currentContext!,
+          builder: (_) => const MaximaExpiredSessionDialog(),
+        );
+      }
+
+      NotificationService.showNotification(
+        message: 'Failed to start game: ${error.message}',
+        severity: InfoBarSeverity.error,
+      );
+    } else if (error is PanicException) {
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+
+      showKyberDialog(
+        context: navigatorKey.currentContext!,
+        builder: (context) {
+          return KyberContentDialog(
+            title: Text('Failed to start game'.toUpperCase()),
+            content: Text(
+              error.message,
+              style: const TextStyle(
+                fontFamily: FontFamily.battlefrontUI,
+                fontSize: 17,
+              ),
+            ),
+            actions: [
+              KyberButton(
+                onPressed: () => Navigator.of(context).pop(),
+                text: 'Close',
+              ),
+            ],
+          );
+        },
+      );
+    } else {
+      NotificationService.showNotification(
+        message: 'Failed to start game: $error',
+        severity: InfoBarSeverity.error,
+      );
+    }
+
+    if (mounted) {
+      Navigator.of(context).pop();
+    }
+
+    Sentry.captureException(error, stackTrace: stackTrace);
+    Logger.root.severe(
+      'Failed to start game: $error',
+      error,
+      stackTrace,
+    );
   }
 
   @override
@@ -258,12 +271,17 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
               const SizedBox(
                 width: 15,
               ),
-              if (updating)
+              if (updating) ...[
                 Text(
                   'Updating Kyber Module...',
                   style: FluentTheme.of(context).typography.bodyLarge,
                 ),
-              if (!updating)
+              ] else if (downloadingBuild) ...[
+                Text(
+                  'Downloading Game Build...',
+                  style: FluentTheme.of(context).typography.bodyLarge,
+                ),
+              ] else
                 Text(
                   'Starting Game...',
                   style: FluentTheme.of(context).typography.bodyLarge,

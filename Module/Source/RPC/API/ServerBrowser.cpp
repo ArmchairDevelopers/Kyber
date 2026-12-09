@@ -69,7 +69,8 @@ std::optional<std::string> ServerBrowserAPI::RegisterServer(const ServerCreation
     request.set_name(serverInfo.name);
     request.set_description(serverInfo.description);
     request.set_dedicated(g_program->m_isDedicatedServer);
-    
+    request.set_gameprotocolversion(Settings<NetworkSettings>("Network")->ProtocolVersion);
+
     if (!serverInfo.password.empty())
     {
         request.set_password(serverInfo.password);
