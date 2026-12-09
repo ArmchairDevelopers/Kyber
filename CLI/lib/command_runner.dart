@@ -9,6 +9,7 @@ import 'package:kyber/kyber.dart';
 import 'package:kyber_cli/commands/download_game.dart';
 import 'package:kyber_cli/commands/get_ea_token.dart';
 import 'package:kyber_cli/commands/get_token.dart';
+import 'package:kyber_cli/commands/patch_game.dart';
 import 'package:kyber_cli/commands/start_game.dart';
 import 'package:kyber_cli/commands/start_server_command.dart';
 import 'package:kyber_cli/gen/api/archive.dart';
@@ -63,6 +64,7 @@ class KyberCliCommandRunner extends CompletionCommandRunner<int> {
     addCommand(GetTokenCommand(logger: _logger));
     addCommand(GetEATokenCommand(logger: _logger));
     addCommand(SetupServerCommand(logger: _logger));
+    addCommand(PatchGameCommand(logger: _logger));
   }
 
   @override

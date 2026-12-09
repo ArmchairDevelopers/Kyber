@@ -5,9 +5,7 @@ import 'package:kyber_cli/gen/api/maxima.dart';
 import 'package:mason_logger/mason_logger.dart';
 
 class SetupServerCommand extends Command<int> {
-  SetupServerCommand({
-    required Logger logger,
-  }) : _logger = logger {
+  SetupServerCommand({required Logger logger}) : _logger = logger {
     argParser
       ..addOption(
         'download-path',
@@ -51,11 +49,17 @@ class SetupServerCommand extends Command<int> {
       downloadGame(downloadPath: argResults?['download-path'] as String).listen(
         (event) {
           final progress = (event.$1 / event.$2) * 100;
-          message.update('Downloading game... (${progress.toStringAsFixed(2)}%)');
+          message.update(
+            'Downloading game... (${progress.toStringAsFixed(2)}%)',
+          );
         },
         onDone: () {
           isDownloaded.complete();
-          _logger.info('Download complete');
+          _logger
+            ..info('Download complete')
+            ..info(
+              'Run `kyber_cli patch_game --game-path ${argResults?['download-path']}` to install the game executable Kyber needs.',
+            );
         },
       );
 
