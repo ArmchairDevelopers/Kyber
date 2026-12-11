@@ -514,6 +514,10 @@ class _FilterSelector<T> extends StatelessWidget {
           return ButtonBuilder(
             onClick: () {
               final selected = selectedItems.contains(mode.value);
+              if (selected && maxItems == 1) {
+                return;
+              }
+
               final items = List<T>.from(selectedItems);
               if ((maxItems != null && items.length < maxItems! ||
                       maxItems == null) ||

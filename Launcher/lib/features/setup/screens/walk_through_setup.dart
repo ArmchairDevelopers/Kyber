@@ -194,6 +194,10 @@ class _WalkThroughSetupState extends State<WalkThroughSetup> {
     Directory(
       defaultModsPath,
     ).createSync(recursive: true);
+    if (!mounted) {
+      return;
+    }
+
     BlocProvider.of<StatusCubit>(
       context,
     ).setInitialized(true);
