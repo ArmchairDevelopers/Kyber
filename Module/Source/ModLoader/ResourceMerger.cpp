@@ -349,6 +349,24 @@ private:
     eastl::vector<int32_t> m_rvmShaderRefInts;
 };
 
+// Type 5 resource
+// Resource name is guessed; there is no TypeInfo for it, unlike the other ones
+// TODO: Implementation, but we technically dont need to as it is entirely unnecessary and does nothing ingame
+class ShaderBlockLiveEditingInfoResource : public ShaderBlockResource
+{
+public:
+    virtual void Read(bb::ByteBuffer& buffer, ShaderBlockEntryList* entries) override
+    {
+        ShaderBlockResource::Read(buffer, entries);
+    }
+
+    virtual void Write(bb::ByteBuffer& buffer, RelocTable& table, uint64_t& startOffset) override
+    {
+    }
+
+private:
+};
+
 class ModifiedShaderBlockDepot
 {
 public:
@@ -375,7 +393,7 @@ public:
 
         for (uint32_t i = 0; i < count; i++)
         {
-            offsets.push_back(buf.getLong());
+            uint64_t offset = buf.getLong();
             uint64_t type = buf.getLong();
 
             ShaderBlockResource* resource = nullptr;
@@ -396,11 +414,14 @@ public:
             case 4:
                 resource = new ShaderBlockMeshVariationEntry();
                 break;
+            case 5:
+                continue; // some type of live edit debug resource that is not needed, we can skip it
             default:
                 KYBER_LOG(Error, "Unknown resource type " << type);
                 break;
             }
 
+            offsets.push_back(offset);
             resources.push_back(resource);
         }
 
@@ -525,7 +546,7 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
 
     for (uint32_t i = 0; i < data->meta->sbResourceCount; i++)
     {
-        offsets.push_back(buffer.getLong());
+        uint64_t offset = buffer.getLong();
         uint64_t type = buffer.getLong();
 
         ShaderBlockResource* resource = nullptr;
@@ -546,8 +567,17 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
         case 4:
             resource = new ShaderBlockMeshVariationEntry();
             break;
+        case 5:
+            KYBER_LOG(Debug, "[ModLoader] Skipped live edit resource in " << data->name << " at " << i << " " 
+                << std::hex << HIWORD(data->meta->N000012C9) << " "
+                << std::hex << LOWORD(data->meta->N000012C9)
+            );
+
+            offsets.push_back(UINT64_MAX);
+            resources.push_back(nullptr);
+            continue; // some type of live edit debug resource that is not needed, we can skip it
         default:
-            KYBER_LOG(Debug, "[ModLoader] ShaderBlockDepot " << data->name << " has unknown resource type " << type << ", loading it unmodified");
+            KYBER_LOG(Error, "[ModLoader] ShaderBlockDepot " << data->name << " has unknown resource type " << type << ", loading it unmodified");
             for (ShaderBlockResource* r : resources)
             {
                 delete r;
@@ -555,11 +585,19 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
             return trampoline(inst, bulk, data, ranges);
         }
 
+        offsets.push_back(offset);
         resources.push_back(resource);
     }
 
+    uint32_t runningSkipCount = 0;
     for (uint64_t i = 0; i < offsets.size(); ++i)
     {
+        if (resources[i] == nullptr)
+        {
+            runningSkipCount++;
+            continue;
+        }
+
         buffer.setReadPos(offsets[i]);
         resources[i]->Read(buffer, &resources);
 
@@ -577,25 +615,40 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
             }
         }
 
-        resources[i]->m_index = i;
+        resources[i]->m_index = i - runningSkipCount;
+    }
+
+    eastl::vector<ShaderBlockResource*> rebuiltResources;
+    rebuiltResources.reserve(resources.size() - runningSkipCount);
+
+    for (ShaderBlockResource* resource : resources)
+    {
+        if (resource != nullptr)
+        {
+            rebuiltResources.push_back(resource);
+        }
     }
 
     bb::ByteBuffer writeBuffer;
-    for (ShaderBlockResource* resource : resources)
+
+    for (int i = 0; i < rebuiltResources.size(); i++)
     {
         writeBuffer.putLong(0);
         writeBuffer.putLong(0);
     }
 
-    std::vector<uint64_t> writeOffsets;
+    eastl::vector<uint64_t> writeOffsets;
     RelocTable relocTable;
 
-    for (int i = 0; i < resources.size(); ++i)
+    writeOffsets.reserve(rebuiltResources.size());
+    relocTable.reserve(rebuiltResources.size());
+
+    for (int i = 0; i < rebuiltResources.size(); ++i)
     {
         uint32_t offset = writeBuffer.getWritePos();
 
         uint64_t startOffset = 0;
-        resources[i]->Write(writeBuffer, relocTable, startOffset);
+        rebuiltResources[i]->Write(writeBuffer, relocTable, startOffset);
         writeOffsets.push_back(startOffset);
 
         relocTable.push_back(i * 0x10);
@@ -606,11 +659,11 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
     uint32_t fullSize = writeBuffer.getWritePos();
 
     writeBuffer.setWritePos(0);
-    for (int i = 0; i < resources.size(); i++)
+    for (int i = 0; i < rebuiltResources.size(); i++)
     {
         writeBuffer.putLong(writeOffsets[i]);
 
-        ShaderBlockResource* resource = resources[i];
+        ShaderBlockResource* resource = rebuiltResources[i];
         if (dynamic_cast<ShaderBlockEntry*>(resource) != nullptr)
         {
             writeBuffer.putLong(0);
@@ -639,7 +692,7 @@ void* ShaderBlockDepotLoaderFixupTurboBulkHk(void* inst, TurboBulkData* bulk, Tu
 
     data->meta->fullSize = fullSize;
     data->meta->relocTableCount = relocTable.size() * 4;
-    data->meta->sbResourceCount = resources.size();
+    data->meta->sbResourceCount = rebuiltResources.size();
 
     bb::ByteBuffer relocBuffer;
     for (uint32_t offset : relocTable)
