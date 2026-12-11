@@ -37,6 +37,12 @@ class KyberServerHelper {
           )
           .toList();
 
+      if (matches.isEmpty) {
+        throw Exception(
+          'Missing mod "${e.name}" (${e.version}). Please install it first',
+        );
+      }
+
       return matches.firstWhereOrNull(
             (m) => !m.isCollection || !m.isCorrupted(),
           ) ??

@@ -113,7 +113,7 @@ class _KyberContentDialogState extends State<KyberContentDialog>
     );
     Future.delayed(
       const Duration(milliseconds: 50),
-      () => _animationController.forward(),
+      () => mounted ? _animationController.forward() : null,
     );
     super.initState();
   }

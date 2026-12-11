@@ -95,15 +95,22 @@ class _DeleteModsDialogState extends State<DeleteModsDialog> {
                     }
                   }
 
-                  File(join(basePath, mod.filename)).deleteSync();
+                  final file = File(join(basePath, mod.filename));
+                  if (file.existsSync()) {
+                    file.deleteSync();
+                  }
 
                   final dir = Directory(join(basePath, dirname(mod.filename)));
-                  if (dir.listSync().isEmpty &&
+                  if (dir.existsSync() &&
+                      dir.listSync().isEmpty &&
                       dir.path != ModService.getBasePath()) {
                     dir.deleteSync();
                   }
                 } else {
-                  File(join(basePath, mod.filename)).deleteSync();
+                  final file = File(join(basePath, mod.filename));
+                  if (file.existsSync()) {
+                    file.deleteSync();
+                  }
                 }
               } catch (e, s) {
                 NotificationService.showNotification(

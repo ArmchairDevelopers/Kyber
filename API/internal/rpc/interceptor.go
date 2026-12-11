@@ -133,6 +133,7 @@ var authMethods = map[string]bool{
 	"/kyber_api.Authentication/UnlinkPatreonAccount": true,
 	"/kyber_api.Authentication/UnlinkDiscordAccount": true,
 	"/kyber_api.Authentication/Verify":               true,
+	"/kyber_api.Authentication/ResetToken":           true,
 	"/kyber_api.ServerBrowser/UploadModImages":       true,
 	"/kyber_api.ClientServer/CreateJoinToken":        true,
 	"/kyber_api.ServerBrowser/CanJoinServer":         true,

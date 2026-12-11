@@ -40,7 +40,7 @@ class _KyberTableSliderState extends State<KyberTableSlider> {
           final percent = width / context.size!.width;
           final value = (percent * widget.max).toInt();
           if (value >= widget.min && value <= widget.max) {
-            widget.onChanged!(value);
+            widget.onChanged?.call(value);
             setState(() {});
           }
           setState(() => dragging = true);
@@ -53,7 +53,7 @@ class _KyberTableSliderState extends State<KyberTableSlider> {
             final percent = width / context.size!.width;
             final value = (percent * widget.max).toInt();
             if (value >= widget.min && value <= widget.max) {
-              widget.onChanged!(value);
+              widget.onChanged?.call(value);
               setState(() {});
             }
           }

@@ -71,6 +71,9 @@ class MapHelper {
       return mode.mapOverrides!.firstWhere((x) => x.map == map).name;
     }
 
-    return KyberMapService.maps.firstWhere((x) => x['map'] == map)['name']!;
+    return KyberMapService.maps.firstWhereOrNull(
+          (x) => x['map'] == map,
+        )?['name'] ??
+        map;
   }
 }
