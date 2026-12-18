@@ -552,11 +552,10 @@ public:
     uint32_t m_defaultBits; // 0x10
     uint32_t m_bitCount;    // 0x14
     int32_t m_dwordCount;   // 0x18
-    __int64 pad_0020[2];    // 0x20
 
 private:
     KB_DECLARE_GAMEMEMBERFUNC_NOARGS(0x14545A710, void*, Ctor)
-}; // Size: 0x30
+}; // Size: 0x20
 
 struct LevelSetupOption
 {

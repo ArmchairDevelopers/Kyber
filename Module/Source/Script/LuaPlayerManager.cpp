@@ -173,7 +173,7 @@ static int ServerPlayerSetWeapon(lua_State* L)
 
     KYBER_LOG(Trace, "Setting weapon");
     extent->OnPlayerSelectedWeaponMessage(&message);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetTeam(lua_State* L)
@@ -186,7 +186,7 @@ static int ServerPlayerSetTeam(lua_State* L)
 
     int team = luaL_checkinteger(L, 2);
     player->SetTeam(team);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetBattlepoints(lua_State* L)
@@ -199,7 +199,7 @@ static int ServerPlayerSetBattlepoints(lua_State* L)
 
     int amount = luaL_checkinteger(L, 2);
     player->GetServerPlayerCustomizationExtent()->SetBattlepoints(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerGiveBattlepoints(lua_State* L)
@@ -212,7 +212,7 @@ static int ServerPlayerGiveBattlepoints(lua_State* L)
 
     int amount = luaL_checkinteger(L, 2);
     player->GetServerPlayerCustomizationExtent()->AddBattlepoints(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetScore(lua_State* L)
@@ -225,7 +225,7 @@ static int ServerPlayerSetScore(lua_State* L)
 
     int amount = luaL_checkinteger(L, 2);
     player->GetPersistenceServerPlayerExtent()->SetScore(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetKills(lua_State* L)
@@ -238,7 +238,7 @@ static int ServerPlayerSetKills(lua_State* L)
 
     int amount = luaL_checkinteger(L, 2);
     player->GetPersistenceServerPlayerExtent()->SetKills(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetAssists(lua_State* L)
@@ -251,7 +251,7 @@ static int ServerPlayerSetAssists(lua_State* L)
 
     int amount = luaL_checkinteger(L, 2);
     player->GetPersistenceServerPlayerExtent()->SetAssists(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetDeaths(lua_State* L)
@@ -264,7 +264,7 @@ static int ServerPlayerSetDeaths(lua_State* L)
 
     int amount = luaL_checkinteger(L, 2);
     player->GetPersistenceServerPlayerExtent()->SetDeaths(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetCustomizationAsset(lua_State* L)
@@ -287,7 +287,7 @@ static int ServerPlayerSetCustomizationAsset(lua_State* L)
     player->GetServerGamePlayerExtent()->SetSelectedCustomizationAsset(container);
 
     KYBER_LOG(Info, "Set customization asset '" << assetName << "'");
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetUnlock(lua_State* L)
@@ -315,7 +315,7 @@ static int ServerPlayerSetUnlock(lua_State* L)
 
     ServerPlayerSetUnlock(player, guid, grant);
 
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetInvisible(lua_State* L)
@@ -339,7 +339,7 @@ static int ServerPlayerSetInvisible(lua_State* L)
     }
 
     player->GetCharacterEntity()->SetInvisible(setInvisible);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetAmmo(lua_State* L)
@@ -363,7 +363,7 @@ static int ServerPlayerSetAmmo(lua_State* L)
     }
 
     player->GetCharacterEntity()->GetCurrentWeapon()->GetWeaponFiring()->SetPrimaryAmmoMags(count);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetHealth(lua_State* L)
@@ -386,7 +386,7 @@ static int ServerPlayerSetHealth(lua_State* L)
     }
 
     player->GetCharacterEntity()->GetHealthComponent()->SetHealth(amount);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetMaxHealth(lua_State* L)
@@ -418,7 +418,8 @@ static int ServerPlayerSetMaxHealth(lua_State* L)
     {
         KYBER_LOG(Warning, "Invalid health component type: " << healthComponent->getType()->getName());
     }
-    return 1;
+
+    return 0;
 }
 
 static int ServerPlayerSetAbility(lua_State* L)
@@ -449,7 +450,7 @@ static int ServerPlayerSetAbility(lua_State* L)
         KYBER_LOG(Warning, "Failed to set player ability for " << player->m_name << " " << abilityId);
     }
 
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerForceSendChatMessage(lua_State* L)
@@ -493,7 +494,7 @@ static int ServerPlayerSetInputEnabled(lua_State* L)
     bool enabled = lua_toboolean(L, 3);
 
     player->SetInputEnabled(actionId, enabled);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSendSyncedSettings(lua_State* L)
@@ -524,7 +525,7 @@ static int ServerPlayerKick(lua_State* L)
     const char* kickReason = luaL_checkstring(L, 2);
     
     g_program->m_server->KickPlayer(player, kickReason);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetImmortal(lua_State* L)
@@ -547,7 +548,7 @@ static int ServerPlayerSetImmortal(lua_State* L)
     bool isImmortal = lua_toboolean(L, 2);
 
     static_cast<WSServerSoldierHealthComponent*>(player->GetCharacterEntity()->GetHealthComponent())->SetIsImmortal(isImmortal);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetFakeImmortal(lua_State* L)
@@ -570,7 +571,7 @@ static int ServerPlayerSetFakeImmortal(lua_State* L)
     bool isFakeImmortal = lua_toboolean(L, 2);
 
     static_cast<WSServerSoldierHealthComponent*>(player->GetCharacterEntity()->GetHealthComponent())->SetIsFakeImmortal(isFakeImmortal);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetExplosionDamageModifier(lua_State* L)
@@ -593,7 +594,7 @@ static int ServerPlayerSetExplosionDamageModifier(lua_State* L)
     float value = lua_tonumber(L, 2);
 
     static_cast<WSServerSoldierHealthComponent*>(player->GetCharacterEntity()->GetHealthComponent())->SetExplosionDamageModifier(value);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetMoveSpeedMultiplier(lua_State* L)
@@ -616,7 +617,7 @@ static int ServerPlayerSetMoveSpeedMultiplier(lua_State* L)
     float value = lua_tonumber(L, 2);
 
     player->GetCharacterEntity()->SetMoveSpeedMultiplier(value);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerSetCooldownModifier(lua_State* L)
@@ -639,7 +640,7 @@ static int ServerPlayerSetCooldownModifier(lua_State* L)
     float value = lua_tonumber(L, 2);
 
     player->GetCharacterEntity()->SetCooldownModifier(value);
-    return 1;
+    return 0;
 }
 
 static int ServerPlayerTeleport(lua_State* L)
@@ -916,18 +917,36 @@ static int ServerPlayerIndex(lua_State* L)
     }
     else if (key == "characterEntity")
     {
-        LuaUtils::Push(L, reinterpret_cast<NativeEntity*>(player->GetCharacterEntity()));
-        return 1;
+        NativeEntity* characterEntity = reinterpret_cast<NativeEntity*>(player->GetCharacterEntity());
+        if (characterEntity != nullptr)
+        {
+            LuaUtils::Push(L, characterEntity);
+            return 1;
+        }
+
+        return 0;
     }
     else if (key == "vehicleEntity")
     {
-        LuaUtils::Push(L, reinterpret_cast<NativeEntity*>(player->GetVehicleEntity()));
-        return 1;
+        NativeEntity* vehicleEntity = reinterpret_cast<NativeEntity*>(player->GetVehicleEntity());
+        if (vehicleEntity != nullptr)
+        {
+            LuaUtils::Push(L, vehicleEntity);
+            return 1;
+        }
+
+        return 0;
     }
     else if (key == "activeKit")
     {
-        LuaUtils::Push(L, reinterpret_cast<DataContainer*>(const_cast<Asset*>(player->GetServerGamePlayerExtent()->m_activeKit)));
-        return 1;
+        DataContainer* kit = reinterpret_cast<DataContainer*>(const_cast<Asset*>(player->GetServerGamePlayerExtent()->m_activeKit));
+        if (kit != nullptr)
+        {
+            LuaUtils::Push(L, kit);
+            return 1;
+        }
+
+        return 0;
     }
     else if (key == "isBot")
     {
@@ -969,7 +988,7 @@ Asset* GetWSPlayerAbilityFromCustomizationAssetHk(ServerPlayer* player, uint32_t
 
 void LuaPlayerManager::InitializeHooks()
 {
-    HookManager::CreateHook(HOOK_OFFSET(0x1489639E0), GetWSPlayerAbilityFromCustomizationAssetHk);
+    //HookManager::CreateHook(HOOK_OFFSET(0x1489639E0), GetWSPlayerAbilityFromCustomizationAssetHk);
 }
 
 KB_REGISTER_LUA_CONTENT_MANAGER(LuaPlayerManager);

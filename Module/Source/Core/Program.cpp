@@ -782,8 +782,8 @@ void FixInvalidCrash(void** table)
     void* patchValue = reinterpret_cast<void*>(0x1401840C0);
     for (; table[1]; table += 2)
     {
-        char* str = reinterpret_cast<char*>(table[0]);
-        if (strstr(str, "time") == nullptr)
+        uint32_t* id = reinterpret_cast<uint32_t*>(table[0]);
+        if (*id != 0x656D6974)
         {
             MemoryUtils::Patch(&table[1], &patchValue, sizeof(void*));
         }
@@ -810,7 +810,7 @@ void Program::InitializeGameHooks()
         { OFFSET_MEMORYARENA_LOG, MemoryArenaLog },
         { HOOK_OFFSET(0x146A4BA30), TeamInfoIsFriendlyHk },
         //{ HOOK_OFFSET(0x1483EB2B0), PersistenceAssetCheck },
-        { HOOK_OFFSET(0x14861BF20), TempAbilityGetWeaponCustomizationHk },
+        //{ HOOK_OFFSET(0x14861BF20), TempAbilityGetWeaponCustomizationHk },
 
         // Dummy out unsafe built-in lua functions
         { HOOK_OFFSET(0x1477C4B00), LuaDummy }, // package.loadlib()
