@@ -51,19 +51,7 @@ ServerUnaryReactor* ServerInterfaceService::StartServer(
 
     info.maxPlayers = request->maxplayers();
 
-    if (g_threadExecutor == nullptr)
-    {
-        reactor->Finish(Status(grpc::StatusCode::UNAVAILABLE, "Thread executor is not initialized"));
-        return reactor;
-    }
-
-    const GameThread targetThread = g_program->m_isDedicatedServer ? GameThread_Server : GameThread_Client;
-    g_threadExecutor->Queue(targetThread, [info]() {
-        if (g_program != nullptr && g_program->m_server != nullptr)
-        {
-            g_program->m_server->Start(info);
-        }
-    });
+    g_program->m_server->Start(info);
 
     reactor->Finish(Status::OK);
     return reactor;
@@ -84,18 +72,10 @@ ServerUnaryReactor* ServerInterfaceService::LoadLevel(
         return reactor;
     }
 
-    if (g_threadExecutor == nullptr)
+    if (g_program != nullptr && g_program->m_server != nullptr && g_program->m_server->IsRunning())
     {
-        reactor->Finish(Status(grpc::StatusCode::UNAVAILABLE, "Thread executor is not initialized"));
-        return reactor;
+        g_program->m_server->LoadNextLevel(map.c_str(), mode.c_str());
     }
-
-    g_threadExecutor->Queue(GameThread_Server, [map, mode]() {
-        if (g_program != nullptr && g_program->m_server != nullptr && g_program->m_server->IsRunning())
-        {
-            g_program->m_server->LoadNextLevel(map.c_str(), mode.c_str());
-        }
-    });
 
     reactor->Finish(Status::OK);
     return reactor;

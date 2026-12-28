@@ -72,6 +72,7 @@ void LauncherInterface::Initialize() const
             if (command == "__KYBER_LAN_MODE__")
             {
                 KYBER_LOG(Info, "[RPC] LAN mode enabled via launcher initialization request");
+                g_program->m_server->m_lanMode = true;
                 g_program->m_server->m_onlineMode = false;
                 continue;
             }
@@ -89,6 +90,7 @@ void LauncherInterface::Initialize() const
         if (joinServer.type() == kyber_interface::JoinServerType::DIRECT && joinServer.id().empty())
         {
             KYBER_LOG(Info, "[RPC] Direct LAN join detected; disabling online mode");
+            g_program->m_server->m_lanMode = true;
             g_program->m_server->m_onlineMode = false;
         }
 

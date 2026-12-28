@@ -19,28 +19,16 @@ using namespace kyber_interface;
 ServerUnaryReactor* ClientInterfaceService::JoinServer( 
     CallbackServerContext* context, const JoinServerRequest* request, kyber_common::Empty* response)
 {
-    const std::string id = request->id();
-    const std::string ip = request->ip();
-    const uint16_t port = static_cast<uint16_t>(request->port());
-    const bool spectate = request->spectate();
-    const bool proxied = request->type() == kyber_interface::JoinServerType::PROXIED;
-    const std::string joinToken = request->jointoken();
-
     ServerUnaryReactor* reactor = context->DefaultReactor();
-    if (g_threadExecutor == nullptr)
+    if (g_program == nullptr || g_program->m_client == nullptr)
     {
-        reactor->Finish(Status(grpc::StatusCode::UNAVAILABLE, "Thread executor is not initialized"));
+        reactor->Finish(Status(grpc::StatusCode::UNAVAILABLE, "Client is not initialized"));
         return reactor;
     }
 
-    g_threadExecutor->Queue(GameThread_Client, [id, ip, port, spectate, proxied, joinToken]() {
-        if (g_program == nullptr || g_program->m_client == nullptr)
-        {
-            return;
-        }
-        g_program->m_client->m_joinToken = joinToken;
-        g_program->m_client->JoinServer(id, ip, port, spectate, proxied, true);
-    });
+    g_program->m_client->m_joinToken = request->jointoken();
+    g_program->m_client->JoinServer(request->id(), request->ip(), request->port(), request->spectate(),
+        request->type() == kyber_interface::JoinServerType::PROXIED, true);
 
     reactor->Finish(Status::OK);
     return reactor;

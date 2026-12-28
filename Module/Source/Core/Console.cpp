@@ -86,51 +86,6 @@ void RestartCommand(ConsoleContext& cc)
     Server_setCompleted();
 }
 
-// The engine/SDK exposes no dedicated "start game" entry point: a round
-// starts automatically when its level finishes loading, and the rotation
-// advances on its own when a round ends. There is therefore nothing to
-// force here. Reloading the current level (the previous behaviour) either
-// showed a pointless extra loading screen or, when pressed during a level
-// transition at the end of a round, crashed connected clients.
-void StartGameCommand(ConsoleContext& cc)
-{
-    if (g_program == nullptr || g_program->m_server == nullptr || !g_program->m_server->IsRunning())
-    {
-        cc << "This is a server command, and you aren't running a server!";
-        return;
-    }
-
-    if (g_program->m_server->m_currentLevel.empty())
-    {
-        cc << "No level is currently loaded to start";
-        return;
-    }
-
-    if (!g_program->m_server->m_levelLoaded)
-    {
-        KYBER_LOG(Info, "[Console] Start requested while level is loading; the round will start automatically once loaded");
-        cc << "Level is still loading; the game will start automatically";
-        return;
-    }
-
-    KYBER_LOG(Info, "[Console] Start requested; game already running on " << g_program->m_server->m_currentLevel << " (" << g_program->m_server->m_currentMode << ")");
-    cc << "Game is already running on " << g_program->m_server->m_currentLevel;
-}
-
-// The Frostbite SDK does not expose a match-timer pause toggle. Do NOT flip
-// ClientSettings.PauseGameOnStartUp as that pauses the next level on load.
-void ToggleTimerCommand(ConsoleContext& cc)
-{
-    if (g_program == nullptr || g_program->m_server == nullptr || !g_program->m_server->IsRunning())
-    {
-        cc << "This is a server command, and you aren't running a server!";
-        return;
-    }
-
-    KYBER_LOG(Info, "[Console] ToggleTimer is not supported by the game engine in LAN mode");
-    cc << "Pausing the match timer is not supported in LAN mode";
-}
-
 void KickPlayerCommand(ConsoleContext& cc)
 {
     if (g_program == nullptr || g_program->m_server == nullptr || !g_program->m_server->IsRunning() ||
@@ -961,8 +916,6 @@ Console::Console()
     MemoryUtils::Patch(HOOK_OFFSET(0x1401D0D5B), (void*)ptch, sizeof(ptch));
 
     RegisterConsoleCommand(&RestartCommand, "Restart");
-    RegisterConsoleCommand(&StartGameCommand, "startgame");
-    RegisterConsoleCommand(&ToggleTimerCommand, "ToggleTimer");
     RegisterConsoleCommand(&KickPlayerCommand, "KickPlayer");
     RegisterConsoleCommand(&BanPlayerCommand, "BanPlayer");
     RegisterConsoleCommand(&LoadLevelCommand, "LoadLevel", "<level> <mode>");

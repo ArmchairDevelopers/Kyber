@@ -144,6 +144,7 @@ Server::Server()
     , m_socketSpawnInfo(SocketSpawnInfo(false, "", "", ""))
     , m_serverInstance(nullptr)
     , m_onlineMode(IsOnlineMode())
+    , m_lanMode(!IsOnlineMode())
     , m_runningHosted(false)
     , m_restarting(false)
     , m_hooksRemoved(false)
@@ -942,7 +943,7 @@ void Server::Heartbeat(const UpdateParameters& params)
 
 void Server::Register(bool force, bool reuseId)
 {
-    if (!m_onlineMode || !IsOnlineMode())
+    if (m_lanMode || !IsOnlineMode())
     {
         m_onlineMode = false;
         return;
@@ -986,6 +987,7 @@ void Server::Register(bool force, bool reuseId)
     m_onlineMode = true;
 
     m_serverId = response.value();
+    UpdateInfoSnapshot();
     KYBER_LOG(Info, "[Server] Registered server successfully, id: " << m_serverId);
 
     g_program->GetAPI()->GetServerManagement()->Connect(m_serverId);
@@ -1209,7 +1211,7 @@ void Server::Stop()
         requestGuard->level.clear();
         requestGuard->mode.clear();
     }
-    m_onlineMode = IsOnlineMode();
+    m_onlineMode = m_lanMode ? false : IsOnlineMode();
     UpdateInfoSnapshot();
 
     if (m_socketManager != nullptr && !m_socketManager->m_sockets.empty())

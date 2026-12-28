@@ -166,6 +166,7 @@ public:
     ServerInfoSnapshot m_infoSnapshot;
     std::string m_serverId;
     bool m_onlineMode;
+    bool m_lanMode;
 
     // This means the server is running in Client-As-Server.
     // This isn't true if this is a dedicated server, use Program::m_isDedicatedServer.
