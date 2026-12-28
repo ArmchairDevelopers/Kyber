@@ -1211,7 +1211,8 @@ void Server::Stop()
         requestGuard->level.clear();
         requestGuard->mode.clear();
     }
-    m_onlineMode = m_lanMode ? false : IsOnlineMode();
+    m_lanMode = !IsOnlineMode();
+    m_onlineMode = IsOnlineMode();
     UpdateInfoSnapshot();
 
     if (m_socketManager != nullptr && !m_socketManager->m_sockets.empty())

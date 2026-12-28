@@ -151,18 +151,21 @@ class _ServerHostState extends State<ServerHost> {
 
     return BlocListener<KyberStatusCubit, KyberStatusState>(
       listenWhen: (previous, current) =>
-          previous is! KyberStatusHosting && current is KyberStatusHosting ||
-          previous is KyberStatusHosting && current is! KyberStatusHosting,
+          (previous is! KyberStatusHosting && current is KyberStatusHosting) ||
+          (previous is KyberStatusHosting && current is! KyberStatusHosting) ||
+          (previous is KyberStatusHosting &&
+              current is KyberStatusHosting &&
+              previous.serverState.id != current.serverState.id),
       listener: (context, state) {
         if (state is KyberStatusHosting) {
           Logger(
             'server_host',
           ).info('Detected hosting status (${state.serverState.id})');
-          setState(() {
-            createServer = false;
-            _showLanCreateOverride = false;
-          });
           if (widget.lanMode && state.serverState.id.isEmpty) {
+            setState(() {
+              createServer = false;
+              _showLanCreateOverride = false;
+            });
             context.read<ModerationCubit>().selectLocalServer();
           } else if (widget.lanMode) {
             // The module came up in online mode despite a LAN launch (its
@@ -170,6 +173,10 @@ class _ServerHostState extends State<ServerHost> {
             // e.g. EA App was already running). Switch this page to online
             // moderation for the server that actually started and warn, so
             // LAN clients are not silently kicked for a missing token.
+            setState(() {
+              createServer = false;
+              _showLanCreateOverride = false;
+            });
             NotificationService.warning(
               message:
                   'Server started in ONLINE mode instead of LAN. '
@@ -179,7 +186,11 @@ class _ServerHostState extends State<ServerHost> {
             context.read<ModerationCubit>().selectServer(
               serverId: state.serverState.id,
             );
-          } else {
+          } else if (state.serverState.id.isNotEmpty) {
+            setState(() {
+              createServer = false;
+              _showLanCreateOverride = false;
+            });
             context.read<ModerationCubit>().selectServer(
               serverId: state.serverState.id,
             );

@@ -317,8 +317,7 @@ final router = GoRouter(
             final kyberStatus = context.read<KyberStatusCubit>().state;
             final lanMode =
                 state.uri.queryParameters['lan'] == '1' ||
-                (context.read<ModerationCubit>().state.lanMode &&
-                    kyberStatus is KyberStatusHosting &&
+                (kyberStatus is KyberStatusHosting &&
                     kyberStatus.serverState.id.isEmpty);
             return buildCustomPage(
               state: state,

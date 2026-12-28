@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:grpc/grpc.dart' hide Server;
 import 'package:kyber/kyber.dart';
+import 'package:kyber_launcher/core/services/app_settings.dart';
 import 'package:kyber_launcher/core/services/rich_presence.dart';
 import 'package:kyber_launcher/core/services/voip_service.dart';
 import 'package:kyber_launcher/features/maxima/models/maxima_game_instance.dart';
+import 'package:kyber_launcher/features/server_browser/services/lan_discovery_service.dart';
 import 'package:kyber_launcher/injection_container.dart';
 import 'package:logging/logging.dart';
 
@@ -99,6 +101,10 @@ class KyberStatusCubit extends Cubit<KyberStatusState> {
 
         joined = false;
 
+        if (sl.isRegistered<LanDiscoveryService>()) {
+          sl.get<LanDiscoveryService>().clearHostedServer();
+        }
+
         if (!isClosed && state is! KyberStatusInitial) {
           emit(KyberStatusInitial());
         }
@@ -144,6 +150,9 @@ class KyberStatusCubit extends Cubit<KyberStatusState> {
       }
 
       if (data.hasClient()) {
+        if (sl.isRegistered<LanDiscoveryService>()) {
+          sl.get<LanDiscoveryService>().clearHostedServer();
+        }
         emit(
           KyberStatusPlaying(
             serverState: data.server,
@@ -152,8 +161,25 @@ class KyberStatusCubit extends Cubit<KyberStatusState> {
           ),
         );
       } else if (data.hasServer()) {
+        if (sl.isRegistered<LanDiscoveryService>()) {
+          if (data.server.id.isEmpty) {
+            sl.get<LanDiscoveryService>().updateHostedServer(
+              name: Preferences.hostServer.name,
+              map: data.server.levelSetup.map,
+              mode: data.server.levelSetup.mode,
+              playerCount: data.server.playerList.length,
+              maxPlayers: Preferences.hostServer.maxPlayers,
+              hasPassword: Preferences.hostServer.password.trim().isNotEmpty,
+            );
+          } else {
+            sl.get<LanDiscoveryService>().clearHostedServer();
+          }
+        }
         emit(KyberStatusHosting(serverState: data.server, server: server));
       } else {
+        if (sl.isRegistered<LanDiscoveryService>()) {
+          sl.get<LanDiscoveryService>().clearHostedServer();
+        }
         emit(KyberStatusNormal());
       }
     } catch (e) {

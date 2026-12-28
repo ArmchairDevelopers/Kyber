@@ -5,7 +5,6 @@
 
 #include <Base/Log.h>
 #include <Core/Program.h>
-#include <Core/ThreadExecutor.h>
 #include <Utilities/StringUtils.h>
 
 #include <grpcpp/support/status.h>
@@ -24,6 +23,13 @@ ServerUnaryReactor* ClientInterfaceService::JoinServer(
     {
         reactor->Finish(Status(grpc::StatusCode::UNAVAILABLE, "Client is not initialized"));
         return reactor;
+    }
+
+    if (g_program->m_server != nullptr)
+    {
+        const bool isLanJoin = request->type() == kyber_interface::JoinServerType::DIRECT && request->id().empty();
+        g_program->m_server->m_lanMode = isLanJoin;
+        g_program->m_server->m_onlineMode = !isLanJoin;
     }
 
     g_program->m_client->m_joinToken = request->jointoken();

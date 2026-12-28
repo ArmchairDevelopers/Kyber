@@ -72,9 +72,13 @@ class _MaximaStartGameDialogState extends State<MaximaStartGameDialog> {
       }
 
       final versionService = ModuleVersionService();
-      // LAN mode must use the locally installed module (the official online
-      // module does not support offline play), so never auto-update here.
-      final available = widget.lanMode
+      // Never auto-overwrite a locally installed Kyber.dll (this fork's LAN
+      // build would be replaced by the official online-only module). Only
+      // download if required module files are missing and we're not in LAN mode.
+      final localModulePresent = VersionModule.module.requiredFiles.every(
+        (path) => File(path).existsSync(),
+      );
+      final available = widget.lanMode || localModulePresent
           ? false
           : await versionService.updateAvailable(module: .module);
       if (available) {
